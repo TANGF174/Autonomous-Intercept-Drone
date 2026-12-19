@@ -1,7 +1,9 @@
 build/
 install/
 log/
+logs/
 outputs/
+.px4-sitl/
 
 __pycache__/
 *.py[cod]

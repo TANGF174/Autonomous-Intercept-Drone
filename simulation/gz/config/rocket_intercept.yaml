@@ -1,0 +1,63 @@
+rocket_launch_manager:
+  ros__parameters:
+    world_name: "default"
+    aircraft_model: "rocket_quadtailsitter_b_0"
+    launch_topic: "/rocket_launcher/launch"
+
+    launch_heading_deg: 90.0
+    launch_elevation_deg: 25.0
+    launch_speed_mps: 19.0
+    align_heading_on_trigger: true
+    heading_align_s: 4.0
+    arm_settle_s: 1.0
+    force_arm_in_sim: true
+
+    # Moving look-ahead capture: hold a straight ~20 m/s cruise instead of
+    # diving/accelerating toward one fixed point.  Guidance is exposed only
+    # after all stability gates remain true for three continuous seconds.
+    capture_distance_m: 55.0
+    capture_altitude_gain_m: 10.0
+    capture_target_speed_mps: 20.0
+    capture_min_speed_mps: 18.0
+    capture_max_speed_mps: 22.0
+    capture_stable_s: 3.0
+    capture_max_vertical_speed_mps: 2.5
+    capture_max_course_error_deg: 15.0
+    capture_max_cross_track_m: 15.0
+    capture_max_altitude_error_m: 4.0
+    guidance_ready_distance_m: 45.0
+    transition_timeout_s: 8.0
+    command_retry_s: 2.5
+    command_period_s: 0.25
+    setpoint_rate_hz: 20.0
+
+    px4_topic_prefix: "/fmu"
+    vtol_status_topic: "/fmu/out/vtol_vehicle_status"
+    target_system: 1
+    auto_trigger_delay_s: -1.0
+
+    require_target_ready: true
+    target_ready_topic: "/target_sim/ready"
+    # Truth is used only before launch to predict whether the target will be
+    # visible when the rocket becomes guidance-ready.  No intercept point is
+    # passed into the post-launch visual guidance loop.
+    auto_target_intercept_trigger: true
+    target_position_topic: "/px4_2/fmu/out/vehicle_local_position"
+    target_min_cruise_speed_mps: 14.0
+    target_speed_stable_s: 0.7
+    # Target starts northwest of the launcher and flies southeast on a 150 deg
+    # NED course: a full 60 deg crossing angle relative to the eastbound rocket.
+    target_origin_north_m: 300.0
+    target_origin_east_m: 206.0
+    target_origin_down_m: 0.0
+    # The scheduler starts at trigger time, so this includes ~5 s for heading
+    # alignment/arming plus the measured post-release TECS stabilization.
+    predicted_guidance_ready_s: 18.6
+    predicted_rocket_ready_forward_m: 295.0
+    predicted_rocket_ready_altitude_m: 7.3
+    acquisition_min_range_m: 70.0
+    acquisition_max_range_m: 90.0
+    acquisition_max_az_error_deg: 30.0
+    acquisition_max_el_error_deg: 12.0
+    guidance_ready_topic: "/rocket_launch/guidance_ready"
+    guidance_claim_service: "/rocket_launch/claim_guidance"

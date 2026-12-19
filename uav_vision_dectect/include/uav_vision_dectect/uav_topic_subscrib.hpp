@@ -57,6 +57,14 @@ class UavTopicSubscrib : public rclcpp::Node
 
         std::unique_ptr<YoloDetector> yolo_detector_;
 
+        float detector_conf_threshold_ = 0.4f;
+        float business_conf_threshold_ = 0.70f;
+        bool enable_tracking_ = true;
+        bool enable_display_ = true;
+        double result_publish_hz_ = 60.0;
+        std::string image_topic_ = "/camera/image";
+        std::string result_topic_ = "/camera_detect_result";
+
 
         /**************************************************/
         std::thread uav_detect_result_thread_;
@@ -66,6 +74,5 @@ class UavTopicSubscrib : public rclcpp::Node
         void global_position_callback(const px4_msgs::msg::VehicleGlobalPosition::SharedPtr msg);
         void cxy_wh_2_rect(const cv::Point& pos, const cv::Point2f& sz, cv::Rect &rect);
 };
-
 
 

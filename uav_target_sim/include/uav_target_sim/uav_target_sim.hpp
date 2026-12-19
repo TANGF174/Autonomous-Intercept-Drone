@@ -15,10 +15,12 @@
 #include <px4_msgs/msg/offboard_control_mode.hpp>
 #include <px4_msgs/msg/trajectory_setpoint.hpp>
 #include <px4_msgs/msg/vehicle_command.hpp>
+#include <px4_msgs/msg/vehicle_command_ack.hpp>
 #include <px4_msgs/msg/sensor_gps.hpp>
 #include <px4_msgs/msg/vehicle_local_position.hpp>
 #include <px4_msgs/msg/vehicle_rates_setpoint.hpp>
 #include <px4_msgs/msg/vehicle_control_mode.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <GeographicLib/LocalCartesian.hpp>
 
 #include <chrono>
@@ -31,6 +33,7 @@ using namespace GeographicLib;
 
 enum class MotionMode {
     LINEAR,         // 有限直线平滑往返
+    LINEAR_ONE_WAY, // 加速后保持匀速，沿单一方向永久直飞
     CIRCLE,         // 匀速圆周运动
     SINUSOIDAL,     // 正弦机动 (周期性规避)
     RANDOM_WALK,    // 随机游走 (无规律逃逸)
@@ -50,25 +53,34 @@ private:
     rclcpp::Publisher<OffboardControlMode>::SharedPtr offboard_control_mode_publisher_;
     rclcpp::Publisher<TrajectorySetpoint>::SharedPtr trajectory_setpoint_publisher_;
     rclcpp::Publisher<VehicleCommand>::SharedPtr vehicle_command_publisher_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr ready_publisher_;
 
     rclcpp::Subscription<VehicleRatesSetpoint>::SharedPtr vehicle_rates_setpoint_subscription_;
-    rclcpp::Subscription<SensorGps>::SharedPtr global_position_sub_;
     rclcpp::Subscription<VehicleLocalPosition>::SharedPtr local_position_sub_;
+    rclcpp::Subscription<VehicleCommandAck>::SharedPtr vehicle_command_ack_sub_;
 
     std::vector<double> enu_xyz = {0, 0, 0};
     std::vector<double> init_enu_xyz = {0, 0, 0};
 
-    MotionMode motion_mode_ = MotionMode::LINEAR;
+    MotionMode motion_mode_ = MotionMode::CIRCLE;
+    std::string px4_topic_prefix_ = "/px4_2/fmu";
+    std::string ready_topic_ = "/target_sim/ready";
+    int target_system_ = 3;
+    float target_altitude_m_ = 5.0f;
+    bool ready_published_ = false;
 
     // ---- 有限直线平滑往返参数 ----
     float linear_path_length_ = 20.0f;   // 两端点之间的总长度 (m)
     float linear_half_length_ = 10.0f;   // 路径中心到单侧端点的距离 (m)
     float linear_max_speed_ = 3.0f;      // 最大巡航速度 (m/s)
     float linear_acceleration_ = 2.0f;   // 加速和减速绝对值 (m/s^2)
+    std::string linear_axis_ = "x";      // 单向运动：x=NED北向，y=NED东向，heading=按航向角
+    float linear_direction_ = -1.0f;     // NED X 方向，-1 对应世界 ENU 南向
+    float linear_yaw_rad_ = 0.0f;        // 目标机固定航向
     float linear_center_x_ = 0.0f;
     float linear_center_y_ = 0.0f;
 
-    float linear_position_ = 0.0f;          // 相对路径中心的 NED X 位置 (m)
+    float linear_position_ = 0.0f;          // 相对路径中心的轴向位置 (m)
     float linear_velocity_ = 0.0f;          // 当前规划速度 (m/s)
     float linear_acceleration_cmd_ = 0.0f;  // 当前规划加速度 (m/s^2)
     float linear_leg_start_ = 0.0f;         // 当前直线段的起点
@@ -89,6 +101,10 @@ private:
     float local_vy_ = 0.0f;
     float local_vz_ = 0.0f;
     bool local_position_valid_ = false;
+    bool vehicle_armed_ = false;
+    bool vehicle_offboard_ = false;
+    bool takeoff_observed_ = false;
+    uint64_t command_retry_ticks_ = 0;
 
     // ---- 圆周运动参数 ----
     float radius_ = 5.0f;
@@ -130,15 +146,19 @@ private:
         float ax = 0.0f, float ay = 0.0f, float az = 0.0f);
     void execute_motion();
     void move_linear();
+    void move_linear_one_way();
     void move_in_circle();
     void move_sinusoidal();
     void move_random_walk();
     void apply_boundary();
     bool update_staging_stability();
+    void publish_ready(bool ready);
 
-    void publish_vehicle_command(uint16_t command, float param1 = 0.0, float param2 = 0.0);
-    void global_position_callback(const SensorGps::SharedPtr msg);
+    void publish_vehicle_command(
+        uint16_t command, float param1 = 0.0, float param2 = 0.0,
+        bool from_external = true);
     void local_position_callback(const VehicleLocalPosition::SharedPtr msg);
+    void vehicle_command_ack_callback(const VehicleCommandAck::SharedPtr msg);
 };
 
 #endif //UAV_TARGET_SIM_H

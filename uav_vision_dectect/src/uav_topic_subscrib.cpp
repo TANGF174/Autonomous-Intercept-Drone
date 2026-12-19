@@ -17,7 +17,7 @@ void UavTopicSubscrib::initTensorRT()
     // 配置并初始化 YOLO 检测器
     DetectorConfig config;
     config.modelPath = YOLO_ENGINE_PATH;
-    config.confThreshold = 0.4f;
+    config.confThreshold = detector_conf_threshold_;
     config.iouThreshold = 0.45f;
     config.inputWidth = 640;
     config.inputHeight = 640;
@@ -44,6 +44,25 @@ UavTopicSubscrib::~UavTopicSubscrib()
 
 UavTopicSubscrib::UavTopicSubscrib() : Node("uav_vision_dectect")
 {
+    this->declare_parameter<double>("detector_conf_threshold", 0.4);
+    this->declare_parameter<double>("business_conf_threshold", 0.70);
+    this->declare_parameter<bool>("enable_tracking", true);
+    this->declare_parameter<bool>("enable_display", true);
+    this->declare_parameter<double>("result_publish_hz", 60.0);
+    this->declare_parameter<std::string>("image_topic", "/camera/image");
+    this->declare_parameter<std::string>("result_topic", "/camera_detect_result");
+
+    detector_conf_threshold_ = static_cast<float>(
+        this->get_parameter("detector_conf_threshold").as_double());
+    business_conf_threshold_ = static_cast<float>(
+        this->get_parameter("business_conf_threshold").as_double());
+    enable_tracking_ = this->get_parameter("enable_tracking").as_bool();
+    enable_display_ = this->get_parameter("enable_display").as_bool();
+    result_publish_hz_ = std::max(
+        1.0, this->get_parameter("result_publish_hz").as_double());
+    image_topic_ = this->get_parameter("image_topic").as_string();
+    result_topic_ = this->get_parameter("result_topic").as_string();
+
     /***********************************局部跟踪器初始化***********************************/
     std::string init_model = "/home/ubuntu22/Autonomous-Intercept-Drone/uav_vision_dectect/model/light_track/lighttrack_init";
     std::string update_model = "/home/ubuntu22/Autonomous-Intercept-Drone/uav_vision_dectect/model/light_track/lighttrack_update";
@@ -56,7 +75,7 @@ UavTopicSubscrib::UavTopicSubscrib() : Node("uav_vision_dectect")
 
     /***********************************话题订阅***********************************/
     uav_image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-        "/camera/image",
+        image_topic_,
         10,
         std::bind(&UavTopicSubscrib::image_callback, this, std::placeholders::_1)
     );
@@ -65,13 +84,13 @@ UavTopicSubscrib::UavTopicSubscrib() : Node("uav_vision_dectect")
 
     uav_result_rect = cv::Rect(-1, -1, -1, -1);
 
-    uav_detect_result_publisher_ = this->create_publisher<uav_common_msg::msg::RectMsg>("/camera_detect_result", 10);
+    uav_detect_result_publisher_ = this->create_publisher<uav_common_msg::msg::RectMsg>(result_topic_, 10);
     uav_detect_result_thread_ = std::thread(&UavTopicSubscrib::uav_detect_result_loop, this);
 }
 
 void UavTopicSubscrib::uav_detect_result_loop()
 {
-    rclcpp::WallRate loop_rate(60);
+    rclcpp::WallRate loop_rate(result_publish_hz_);
 
     while (rclcpp::ok())
     {
@@ -118,7 +137,7 @@ void UavTopicSubscrib::image_callback(const sensor_msgs::msg::Image::SharedPtr m
     // 2. 模式控制
     // ===========================
     // true: 丢失目标时用YOLO重识别，识别后启动跟踪; false: 纯YOLO检测
-    bool enable_tracking = true; // TODO: 建议改为 ROS Param
+    const bool enable_tracking = enable_tracking_;
 
     cv::Rect result_rect(-1, -1, -1, -1);      
     bool target_found = false; 
@@ -165,7 +184,7 @@ void UavTopicSubscrib::image_callback(const sensor_msgs::msg::Image::SharedPtr m
             best_score);
 
         // --- 检测结果处理 ---
-        if (has_valid_detection && best_score >= 0.70f) // 0.70 为业务逻辑的过滤阈值，可调
+        if (has_valid_detection && best_score >= business_conf_threshold_)
         {
             cv::Rect safe_rect = best_rect & cv::Rect(0, 0, frame.cols, frame.rows);
             
@@ -261,10 +280,12 @@ void UavTopicSubscrib::image_callback(const sensor_msgs::msg::Image::SharedPtr m
     std::string frameLabel = "FPS: " + std::to_string(fps).substr(0, 5);
     cv::putText(frame, frameLabel, cv::Point(20, 80), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 0), 2);
 
-    cv::namedWindow("Result", cv::WINDOW_NORMAL);
-    cv::resizeWindow("Result", 640, 640);
-    cv::imshow("Result", frame);
-    cv::waitKey(1);
+    if (enable_display_) {
+        cv::namedWindow("Result", cv::WINDOW_NORMAL);
+        cv::resizeWindow("Result", 640, 640);
+        cv::imshow("Result", frame);
+        cv::waitKey(1);
+    }
 }
 
 // 辅助函数保持不变

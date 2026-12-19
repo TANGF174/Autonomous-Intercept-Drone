@@ -1,0 +1,104 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="rocket_launcher">
+    <static>true</static>
+
+    <!--
+      The launcher is deliberately simple.  It is a visual reference and a
+      fixed parent for Gazebo's detachable-joint system, not a detailed gun
+      or catapult model.  The two rails have no collision geometry, so they
+      cannot snag a propeller during release.
+    -->
+    <link name="rail_link">
+      <visual name="left_rail">
+        <pose>0.30 0.23 0.70 0 -0.436332313 0</pose>
+        <geometry><box><size>1.25 0.035 0.035</size></box></geometry>
+        <material>
+          <ambient>0.12 0.14 0.16 1</ambient>
+          <diffuse>0.24 0.28 0.32 1</diffuse>
+          <specular>0.65 0.65 0.65 1</specular>
+        </material>
+      </visual>
+      <visual name="right_rail">
+        <pose>0.30 -0.23 0.70 0 -0.436332313 0</pose>
+        <geometry><box><size>1.25 0.035 0.035</size></box></geometry>
+        <material>
+          <ambient>0.12 0.14 0.16 1</ambient>
+          <diffuse>0.24 0.28 0.32 1</diffuse>
+          <specular>0.65 0.65 0.65 1</specular>
+        </material>
+      </visual>
+      <visual name="rear_crossbar">
+        <pose>-0.20 0 0.47 0 -0.436332313 0</pose>
+        <geometry><box><size>0.055 0.50 0.055</size></box></geometry>
+        <material><diffuse>0.18 0.20 0.22 1</diffuse></material>
+      </visual>
+      <visual name="front_crossbar">
+        <pose>0.78 0 0.93 0 -0.436332313 0</pose>
+        <geometry><box><size>0.055 0.50 0.055</size></box></geometry>
+        <material><diffuse>0.18 0.20 0.22 1</diffuse></material>
+      </visual>
+
+      <visual name="pedestal">
+        <pose>-0.22 0 0.24 0 0 0</pose>
+        <geometry><cylinder><radius>0.12</radius><length>0.48</length></cylinder></geometry>
+        <material>
+          <ambient>0.08 0.09 0.10 1</ambient>
+          <diffuse>0.16 0.18 0.20 1</diffuse>
+        </material>
+      </visual>
+      <collision name="pedestal_collision">
+        <pose>-0.22 0 0.24 0 0 0</pose>
+        <geometry><cylinder><radius>0.12</radius><length>0.48</length></cylinder></geometry>
+      </collision>
+
+      <visual name="base">
+        <pose>-0.22 0 0.035 0 0 0</pose>
+        <geometry><box><size>0.65 0.70 0.07</size></box></geometry>
+        <material><diffuse>0.10 0.11 0.12 1</diffuse></material>
+      </visual>
+      <collision name="base_collision">
+        <pose>-0.22 0 0.035 0 0 0</pose>
+        <geometry><box><size>0.65 0.70 0.07</size></box></geometry>
+      </collision>
+
+      <visual name="direction_arrow_shaft">
+        <pose>1.18 0 1.12 0 -0.436332313 0</pose>
+        <geometry><cylinder><radius>0.018</radius><length>0.55</length></cylinder></geometry>
+        <material><ambient>1 0.35 0.03 1</ambient><diffuse>1 0.35 0.03 1</diffuse></material>
+      </visual>
+    </link>
+
+    <!--
+      At startup this creates a fixed joint between rail_link and the
+      aircraft's canonical base_link.  Publishing one gz.msgs.Empty message
+      to /rocket_launcher/release deletes that joint without deleting or
+      respawning the aircraft, so PX4's Gazebo bridge stays connected.
+    -->
+    <plugin filename="gz-sim-detachable-joint-system"
+            name="gz::sim::systems::DetachableJoint">
+      <parent_link>rail_link</parent_link>
+      <child_model>rocket_quadtailsitter_b_0</child_model>
+      <child_link>base_link</child_link>
+      <detach_topic>/rocket_launcher/release</detach_topic>
+      <attach_topic>/rocket_launcher/attach</attach_topic>
+      <output_topic>/rocket_launcher/state</output_topic>
+    </plugin>
+
+    <!--
+      Receives one desired ENU velocity vector, asks the detachable-joint
+      system to release, waits until the joint is actually gone, and applies
+      a finite mass-proportional impulse through a 0.2-second velocity ramp.
+      This makes the launch independent of shell / transport timing while
+      avoiding an unrealistic one-step acceleration spike.
+    -->
+    <plugin filename="libRocketLaunchImpulse.so"
+            name="rocket_launch::RocketLaunchImpulse">
+      <aircraft_model>rocket_quadtailsitter_b_0</aircraft_model>
+      <aircraft_link>base_link</aircraft_link>
+      <launch_topic>/rocket_launcher/launch</launch_topic>
+      <detach_topic>/rocket_launcher/release</detach_topic>
+      <launch_duration>0.2</launch_duration>
+    </plugin>
+  </model>
+</sdf>

@@ -1,0 +1,61 @@
+rocket_vision_png:
+  ros__parameters:
+    px4_topic_prefix: "/fmu"
+    detection_topic: "/camera_detect_result"
+    guidance_ready_topic: "/rocket_launch/guidance_ready"
+    guidance_claim_service: "/rocket_launch/claim_guidance"
+    target_gps_topic: "/px4_2/fmu/out/vehicle_gps_position"
+    target_local_topic: "/px4_2/fmu/out/vehicle_local_position"
+    target_origin_north_m: 30.0
+    target_origin_east_m: 20.0
+    target_origin_down_m: 0.0
+    # Truth is evaluation-only; camera LOS remains the sole guidance input.
+    enable_truth_gps: true
+
+    image_width: 1920
+    image_height: 1080
+    focal_length_px: 1396.0
+    # In fixed-wing flight the tailsitter's hover-body quaternion is not the
+    # camera-forward frame.  Anchor image angles to measured flight direction.
+    use_velocity_frame_camera_los: true
+    camera_boresight_pitch_deg: -13.0
+    detection_confirm_frames: 5
+    max_bbox_area_fraction: 0.85
+    detection_timeout_s: 0.35
+    lost_continue_s: 1.0
+    allow_reacquisition_after_loss: true
+
+    # The 60 deg crossing target has a high LOS rate.  Lead that rotation
+    # early enough to keep it inside the forward camera while the airframe
+    # rolls onto the PNG path.
+    navigation_gain: 2.2
+    cruise_speed_mps: 18.5
+    min_speed_mps: 17.0
+    max_speed_mps: 20.0
+    terminal_speed_mps: 17.0
+    # Start slowing as soon as the 15 m/s target is more than a tiny blob.
+    slowdown_bbox_start_px: 14.0
+    slowdown_bbox_full_px: 60.0
+    max_course_los_offset_deg: 35.0
+    max_course_rate_deg_s: 15.0
+    # Keep PNG as the nominal law.  Only near a horizontal image boundary,
+    # add a smooth course-rate bias.  At 18.5 m/s and 12 deg bank the aircraft
+    # can sustain about 6.5 deg/s, so the guard itself is limited to 6 deg/s.
+    enable_fov_guard: true
+    fov_guard_start_fraction: 0.55
+    fov_guard_full_fraction: 0.85
+    fov_guard_kp: 0.55
+    fov_guard_kd: 0.18
+    fov_guard_rate_limit_deg_s: 6.0
+    max_flight_path_angle_deg: 6.0
+    max_flight_path_rate_deg_s: 3.0
+
+    # Visual PNG remains the outer loop.  PX4's fixed-wing path controller and
+    # TECS realize the command while protecting altitude and airspeed.
+    path_lookahead_m: 35.0
+    path_min_altitude_m: 5.0
+    path_max_altitude_m: 20.0
+    path_max_altitude_rate_mps: 2.0
+
+    control_rate_hz: 30.0
+    hit_radius_m: 0.8
